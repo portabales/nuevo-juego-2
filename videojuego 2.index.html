@@ -1,0 +1,476 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title> Mariposas Mágicas - Juego de Purpurina</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Fredoka+One&family=Nunito:wght@400;700;900&display=swap');
+        
+        body {
+            font-family: 'Nunito', sans-serif;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            min-height: 100vh;
+            overflow: hidden;
+        }
+
+        .game-title {
+            font-family: 'Fredoka One', cursive;
+            text-shadow: 3px 3px 6px rgba(0,0,0,0.3);
+        }
+
+        .grid-container {
+            display: grid;
+            grid-template-columns: repeat(8, 1fr);
+            grid-template-rows: repeat(8, 1fr);
+            gap: 4px;
+            background: rgba(255,255,255,0.1);
+            padding: 8px;
+            border-radius: 16px;
+            box-shadow: 0 8px 32px rgba(0,0,0,0.3);
+            backdrop-filter: blur(10px);
+        }
+
+        .cell {
+            width: 100%;
+            aspect-ratio: 1;
+            background: rgba(255,255,255,0.2);
+            border-radius: 12px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            cursor: pointer;
+            transition: transform 0.2s, background 0.2s;
+            position: relative;
+            overflow: hidden;
+        }
+
+        .cell:hover {
+            background: rgba(255,255,255,0.4);
+            transform: scale(1.05);
+        }
+
+        .cell.selected {
+            background: rgba(255,255,255,0.6);
+            transform: scale(1.1);
+            box-shadow: 0 0 20px rgba(255,255,255,0.8);
+        }
+
+        .cell.matched {
+            animation: matchPop 0.4s ease-out;
+        }
+
+        .cell.falling {
+            animation: fallDown 0.4s ease-in;
+        }
+
+        .cell img {
+            width: 85%;
+            height: 85%;
+            object-fit: contain;
+            pointer-events: none;
+            filter: drop-shadow(2px 2px 4px rgba(0,0,0,0.3));
+        }
+
+        @keyframes matchPop {
+            0% { transform: scale(1); }
+            50% { transform: scale(1.3); opacity: 0.8; }
+            100% { transform: scale(0); opacity: 0; }
+        }
+
+        @keyframes fallDown {
+            0% { transform: translateY(-100%); opacity: 0; }
+            100% { transform: translateY(0); opacity: 1; }
+        }
+
+        @keyframes sparkle {
+            0%, 100% { opacity: 1; transform: scale(1); }
+            50% { opacity: 0.5; transform: scale(1.2); }
+        }
+
+        .sparkle {
+            position: absolute;
+            width: 100%;
+            height: 100%;
+            pointer-events: none;
+            animation: sparkle 1s ease-in-out infinite;
+        }
+
+        .score-panel {
+            background: rgba(255,255,255,0.2);
+            backdrop-filter: blur(10px);
+            border-radius: 16px;
+            padding: 16px 24px;
+            box-shadow: 0 8px 32px rgba(0,0,0,0.2);
+        }
+
+        .btn {
+            background: linear-gradient(135deg, #f093fb 0%, #f5576c 100%);
+            border: none;
+            padding: 12px 24px;
+            border-radius: 12px;
+            color: white;
+            font-weight: bold;
+            font-size: 16px;
+            cursor: pointer;
+            transition: transform 0.2s, box-shadow 0.2s;
+            box-shadow: 0 4px 15px rgba(245,87,108,0.4);
+        }
+
+        .btn:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 6px 20px rgba(245,87,108,0.6);
+        }
+
+        .btn:active {
+            transform: translateY(0);
+        }
+
+        .particle {
+            position: absolute;
+            pointer-events: none;
+            animation: particleFloat 1s ease-out forwards;
+        }
+
+        @keyframes particleFloat {
+            0% { transform: translate(0, 0) scale(1); opacity: 1; }
+            100% { transform: translate(var(--tx), var(--ty)) scale(0); opacity: 0; }
+        }
+    </style>
+</head>
+<body class="flex items-center justify-center p-4">
+    <div class="text-center">
+        <h1 class="game-title text-5xl md:text-6xl text-white mb-4">🦋 Mariposas Mágicas </h1>
+        <p class="text-white text-lg mb-6 opacity-90">¡Desliza las mariposas para crear combinaciones de 3 o más!</p>
+        
+        <div class="flex justify-center gap-6 mb-6">
+            <div class="score-panel">
+                <div class="text-white text-sm font-bold">PUNTUACIÓN</div>
+                <div id="score" class="text-3xl font-black text-yellow-300">0</div>
+            </div>
+            <div class="score-panel">
+                <div class="text-white text-sm font-bold">MOVIMIENTOS</div>
+                <div id="moves" class="text-3xl font-black text-yellow-300">30</div>
+            </div>
+            <div class="score-panel">
+                <div class="text-white text-sm font-bold">NIVEL</div>
+                <div id="level" class="text-3xl font-black text-yellow-300">1</div>
+            </div>
+        </div>
+
+        <div id="gameGrid" class="grid-container mx-auto" style="width: min(90vw, 500px); height: min(90vw, 500px);"></div>
+
+        <div class="mt-6">
+            <button class="btn" onclick="resetGame()">🔄 Nuevo Juego</button>
+        </div>
+
+        <div id="gameOver" class="hidden fixed inset-0 bg-black bg-opacity-70 flex items-center justify-center z-50">
+            <div class="bg-white rounded-2xl p-8 text-center max-w-md mx-4">
+                <h2 class="text-4xl font-black text-purple-600 mb-4">¡Juego Terminado!</h2>
+                <p class="text-xl mb-2">Puntuación final:</p>
+                <p id="finalScore" class="text-5xl font-black text-yellow-500 mb-6">0</p>
+                <button class="btn" onclick="resetGame(); document.getElementById('gameOver').classList.add('hidden');">Jugar de Nuevo</button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        const GRID_SIZE = 8;
+        const BUTTERFLY_TYPES = [
+            'https://image.qwenlm.ai/public_source/220a9c43-2e1b-49c5-8c27-39f75f5644fc/1e30c98bd-462f-446d-9a7f-2050b240cff5.png',
+            'https://image.qwenlm.ai/public_source/220a9c43-2e1b-49c5-8c27-39f75f5644fc/19441e0cd-9510-4dde-a734-1eac83a3ad8d.png',
+            'https://image.qwenlm.ai/public_source/220a9c43-2e1b-49c5-8c27-39f75f5644fc/1a79ed80a-930f-4ac2-8ea0-12200078ddf6.png',
+            'https://image.qwenlm.ai/public_source/220a9c43-2e1b-49c5-8c27-39f75f5644fc/1a0736978-a76d-42ae-80c2-c1a7f10bfe34.png',
+            'https://image.qwenlm.ai/public_source/220a9c43-2e1b-49c5-8c27-39f75f5644fc/14869a2ff-a546-4a1a-a51e-86b4e3e11786.png',
+            'https://image.qwenlm.ai/public_source/220a9c43-2e1b-49c5-8c27-39f75f5644fc/1bff6727a-9632-4d88-9fb9-b42910c9d823.png'
+        ];
+
+        let grid = [];
+        let score = 0;
+        let moves = 30;
+        let level = 1;
+        let selectedCell = null;
+        let isProcessing = false;
+
+        function initGrid() {
+            grid = [];
+            for (let i = 0; i < GRID_SIZE; i++) {
+                grid[i] = [];
+                for (let j = 0; j < GRID_SIZE; j++) {
+                    let type;
+                    do {
+                        type = Math.floor(Math.random() * BUTTERFLY_TYPES.length);
+                    } while (
+                        (j >= 2 && grid[i][j-1] === type && grid[i][j-2] === type) ||
+                        (i >= 2 && grid[i-1][j] === type && grid[i-2][j] === type)
+                    );
+                    grid[i][j] = type;
+                }
+            }
+        }
+
+        function renderGrid() {
+            const gridElement = document.getElementById('gameGrid');
+            gridElement.innerHTML = '';
+            
+            for (let i = 0; i < GRID_SIZE; i++) {
+                for (let j = 0; j < GRID_SIZE; j++) {
+                    const cell = document.createElement('div');
+                    cell.className = 'cell';
+                    cell.dataset.row = i;
+                    cell.dataset.col = j;
+                    
+                    if (grid[i][j] !== null) {
+                        const img = document.createElement('img');
+                        img.src = BUTTERFLY_TYPES[grid[i][j]];
+                        img.alt = `Mariposa ${grid[i][j]}`;
+                        cell.appendChild(img);
+                    }
+                    
+                    cell.addEventListener('click', () => handleCellClick(i, j));
+                    cell.addEventListener('dragstart', (e) => handleDragStart(e, i, j));
+                    cell.addEventListener('dragover', (e) => e.preventDefault());
+                    cell.addEventListener('drop', (e) => handleDrop(e, i, j));
+                    
+                    gridElement.appendChild(cell);
+                }
+            }
+        }
+
+        function handleCellClick(row, col) {
+            if (isProcessing) return;
+            
+            const cell = document.querySelector(`[data-row="${row}"][data-col="${col}"]`);
+            
+            if (!selectedCell) {
+                selectedCell = { row, col };
+                cell.classList.add('selected');
+            } else {
+                const prevCell = document.querySelector(`[data-row="${selectedCell.row}"][data-col="${selectedCell.col}"]`);
+                prevCell.classList.remove('selected');
+                
+                if (isAdjacent(selectedCell.row, selectedCell.col, row, col)) {
+                    swapButterflies(selectedCell.row, selectedCell.col, row, col);
+                }
+                
+                selectedCell = null;
+            }
+        }
+
+        function handleDragStart(e, row, col) {
+            if (isProcessing) {
+                e.preventDefault();
+                return;
+            }
+            e.dataTransfer.setData('text/plain', `${row},${col}`);
+            selectedCell = { row, col };
+        }
+
+        function handleDrop(e, targetRow, targetCol) {
+            e.preventDefault();
+            if (isProcessing || !selectedCell) return;
+            
+            const data = e.dataTransfer.getData('text/plain').split(',');
+            const sourceRow = parseInt(data[0]);
+            const sourceCol = parseInt(data[1]);
+            
+            if (isAdjacent(sourceRow, sourceCol, targetRow, targetCol)) {
+                swapButterflies(sourceRow, sourceCol, targetRow, targetCol);
+            }
+            
+            selectedCell = null;
+        }
+
+        function isAdjacent(row1, col1, row2, col2) {
+            return (Math.abs(row1 - row2) === 1 && col1 === col2) ||
+                   (Math.abs(col1 - col2) === 1 && row1 === row2);
+        }
+
+        async function swapButterflies(row1, col1, row2, col2) {
+            isProcessing = true;
+            
+            // Swap in grid
+            [grid[row1][col1], grid[row2][col2]] = [grid[row2][col2], grid[row1][col1]];
+            renderGrid();
+            
+            await sleep(300);
+            
+            const matches = findMatches();
+            
+            if (matches.length > 0) {
+                moves--;
+                updateUI();
+                await processMatches();
+            } else {
+                // Swap back
+                [grid[row1][col1], grid[row2][col2]] = [grid[row2][col2], grid[row1][col1]];
+                renderGrid();
+            }
+            
+            isProcessing = false;
+            
+            if (moves <= 0) {
+                showGameOver();
+            }
+        }
+
+        function findMatches() {
+            const matches = [];
+            
+            // Check horizontal matches
+            for (let i = 0; i < GRID_SIZE; i++) {
+                for (let j = 0; j < GRID_SIZE - 2; j++) {
+                    if (grid[i][j] !== null && grid[i][j] === grid[i][j+1] && grid[i][j] === grid[i][j+2]) {
+                        let matchLength = 3;
+                        while (j + matchLength < GRID_SIZE && grid[i][j] === grid[i][j+matchLength]) {
+                            matchLength++;
+                        }
+                        for (let k = 0; k < matchLength; k++) {
+                            matches.push({ row: i, col: j + k });
+                        }
+                    }
+                }
+            }
+            
+            // Check vertical matches
+            for (let i = 0; i < GRID_SIZE - 2; i++) {
+                for (let j = 0; j < GRID_SIZE; j++) {
+                    if (grid[i][j] !== null && grid[i][j] === grid[i+1][j] && grid[i][j] === grid[i+2][j]) {
+                        let matchLength = 3;
+                        while (i + matchLength < GRID_SIZE && grid[i][j] === grid[i+matchLength][j]) {
+                            matchLength++;
+                        }
+                        for (let k = 0; k < matchLength; k++) {
+                            matches.push({ row: i + k, col: j });
+                        }
+                    }
+                }
+            }
+            
+            return matches;
+        }
+
+        async function processMatches() {
+            let matches = findMatches();
+            
+            while (matches.length > 0) {
+                // Remove matched butterflies
+                for (const match of matches) {
+                    grid[match.row][match.col] = null;
+                    const cell = document.querySelector(`[data-row="${match.row}"][data-col="${match.col}"]`);
+                    if (cell) {
+                        cell.classList.add('matched');
+                        createParticles(cell);
+                    }
+                }
+                
+                score += matches.length * 10;
+                updateUI();
+                renderGrid();
+                
+                await sleep(400);
+                
+                // Apply gravity
+                applyGravity();
+                renderGrid();
+                
+                await sleep(400);
+                
+                // Fill empty spaces
+                fillEmptySpaces();
+                renderGrid();
+                
+                await sleep(400);
+                
+                matches = findMatches();
+            }
+            
+            // Check for level up
+            if (score >= level * 500) {
+                level++;
+                moves += 5;
+                updateUI();
+            }
+        }
+
+        function applyGravity() {
+            for (let j = 0; j < GRID_SIZE; j++) {
+                let emptyRow = GRID_SIZE - 1;
+                for (let i = GRID_SIZE - 1; i >= 0; i--) {
+                    if (grid[i][j] !== null) {
+                        if (i !== emptyRow) {
+                            grid[emptyRow][j] = grid[i][j];
+                            grid[i][j] = null;
+                        }
+                        emptyRow--;
+                    }
+                }
+            }
+        }
+
+        function fillEmptySpaces() {
+            for (let i = 0; i < GRID_SIZE; i++) {
+                for (let j = 0; j < GRID_SIZE; j++) {
+                    if (grid[i][j] === null) {
+                        grid[i][j] = Math.floor(Math.random() * BUTTERFLY_TYPES.length);
+                    }
+                }
+            }
+        }
+
+        function createParticles(cell) {
+            const rect = cell.getBoundingClientRect();
+            const colors = ['#FFD700', '#FF69B4', '#00CED1', '#7FFF00', '#FF6347'];
+            
+            for (let i = 0; i < 8; i++) {
+                const particle = document.createElement('div');
+                particle.className = 'particle';
+                particle.style.left = rect.left + rect.width / 2 + 'px';
+                particle.style.top = rect.top + rect.height / 2 + 'px';
+                particle.style.width = '8px';
+                particle.style.height = '8px';
+                particle.style.backgroundColor = colors[Math.floor(Math.random() * colors.length)];
+                particle.style.borderRadius = '50%';
+                particle.style.setProperty('--tx', (Math.random() - 0.5) * 100 + 'px');
+                particle.style.setProperty('--ty', (Math.random() - 0.5) * 100 + 'px');
+                document.body.appendChild(particle);
+                
+                setTimeout(() => particle.remove(), 1000);
+            }
+        }
+
+        function updateUI() {
+            document.getElementById('score').textContent = score;
+            document.getElementById('moves').textContent = moves;
+            document.getElementById('level').textContent = level;
+        }
+
+        function showGameOver() {
+            document.getElementById('finalScore').textContent = score;
+            document.getElementById('gameOver').classList.remove('hidden');
+        }
+
+        function resetGame() {
+            score = 0;
+            moves = 30;
+            level = 1;
+            selectedCell = null;
+            isProcessing = false;
+            initGrid();
+            renderGrid();
+            updateUI();
+        }
+
+        function sleep(ms) {
+            return new Promise(resolve => setTimeout(resolve, ms));
+        }
+
+        // Initialize game
+        initGrid();
+        renderGrid();
+        updateUI();
+    </script>
+</body>
+</html>
+
